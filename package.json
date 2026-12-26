@@ -1,0 +1,21 @@
+{
+  "name": "twiggy-genie",
+  "private": true,
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "start": "node server/server.js",
+    "dev:server": "node --watch --env-file=.env server/server.js",
+    "dev:client": "npm run dev -w client",
+    "build": "npm run build -w client",
+    "postinstall": "npm run build",
+    "test": "npm test -w server",
+    "eval": "npm run eval -w server"
+  },
+  "engines": {
+    "node": ">=20.19"
+  },
+  "type": "module"
+}
