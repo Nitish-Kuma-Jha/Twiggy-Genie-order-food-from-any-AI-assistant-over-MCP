@@ -13,6 +13,9 @@ const T={
  hinglish:{ask:'Kya khaoge: dish, cuisine ya budget batao?',found:'Ye safe options hain. "add 1" bolo ya tap karo.',none:'Kuch safe match nahi mila. Aur kuch try karo.',ok:'Cart update ho gaya.',confirm:'Preview dekho aur order ke liye "haan" bolo.',big:'Total ₹2000 se zyada hai. "yes confirm" bolo.',done:'Order ho gaya: ',off:'Order cancel ho gaya.',st:'Order status: '}}
 const HI={'शाकाहारी':' veg ','पनीर':' paneer ','बिरयानी':' biryani ','पिज़्ज़ा':' pizza ','बर्गर':' burger ','डोसा':' dosa ','तीखा':' spicy ','मिठाई':' dessert ','जैन':' jain ','के अंदर':' ke andar ','रुपये':' rs ','हाँ':' haan ','जोड़ो':' add ','जोड़ें':' add ','ऐड':' add ','एक':' one ','रद्द':' cancel ','कहाँ':' where ','दो':' two '}
 const DISH=['paneer','chicken','biryani','pizza','burger','dosa','idli','noodles','fried rice','egg','prawn','dal','roti','naan','thali','manchurian','momos','pasta','paratha','chaat','curry','jamun','ice cream','lassi']
+const SKIP=new Set(['veg','dum'])
+const WORDS=[...new Set([...DISH,...dishes.flatMap(d=>d.name.toLowerCase().replace(/ \(.*/,'').split(' ')).filter(w=>w.length>2&&!SKIP.has(w))])]
+const NODISH={en:(w,c)=>`Sorry, no ${w} is available for your diet and allergies in ${c} right now. Try another dish.`,hi:(w,c)=>`${c} में अभी आपके लिए ${w} उपलब्ध नहीं है। कुछ और आज़माएँ।`,hinglish:(w,c)=>`${c} mein abhi aapke liye ${w} available nahi hai. Kuch aur try karo.`}
 const NUM={one:1,two:2,three:3,four:4,five:5,ek:1,do:2,teen:3}
 export async function chat(uidv,cid,text,ai){
  const c=await loadChat(uidv,cid),me=await getUser(uidv)
@@ -85,17 +88,17 @@ async function reply(c,me,uidv,text,ai){
    if(items.length!==1)return await out(L.ask)
    await run('add_to_cart',s.addToCart,{dish_id:items[0].dish_id,qty:q});return await pre()}
   if(budget)c.budget=budget
-  const terms=DISH.filter(w=>new RegExp('\\b'+w).test(t))
+  const terms=WORDS.filter(w=>new RegExp('\\b'+w).test(t))
   const cuisine=[...new Set(s.restaurants.map(r=>r.cuisine))].find(x=>t.includes(x.toLowerCase())),dessert=/dessert|sweet|meetha/.test(t)
   const named=s.restaurants.find(r=>new RegExp(r.name.toLowerCase()+'\\b').test(t))
   if(!terms.length&&!cuisine&&!dessert&&!named&&!budget&&!x.allergens.length&&!x.other.length&&!/spicy|jain|veg|lunch|dinner|food|khana/.test(t))return await out(L.ask)
-  const a={terms,cuisine,dessert,max_price:c.budget,max_eta:+t.match(/(\d+)\s*min/)?.[1]||undefined,spice_min:/less|not spicy/.test(t)?0:/spicy/.test(t)?3:0}
-  const u=me,own={...u}
-  if(/\bjain\b/.test(t))u.diet='jain';else if(/vegetarian|\bveg\b/.test(t.replace(/non[ -]?veg(etarian)?/g,''))&&own.diet!=='jain')u.diet='veg'
-  if(u.diet!==own.diet)await updateUser(uidv,{diet:u.diet})
-  if(named){tools.push('search_restaurants');c.shown=(await run('get_menu',s.getMenu,{restaurant_id:named.id})).filter(d=>!c.budget||d.price<c.budget).slice(0,3)}
+  const want=me.diet==='jain'?null:/\bjain\b/.test(t)?'jain':/vegetarian|\bveg\b/.test(t.replace(/non[ -]?veg(etarian)?/g,''))?'veg':null
+  if(want&&/\b(i am|i'm|im)\s+(a\s+)?(pure\s+|strictly\s+)?(veg|vegetarian|jain)\b|\bmain\s+(pure\s+)?(veg|vegetarian|jain)\s+h(oo|u)n?\b|मैं.*(veg|jain).*हू/.test(t)){me.diet=want;await updateUser(uidv,{diet:want})}
+  const a={diet:want||undefined,terms,cuisine,dessert,max_price:c.budget,max_eta:+t.match(/(\d+)\s*min/)?.[1]||undefined,spice_min:/less|not spicy/.test(t)?0:/spicy/.test(t)?3:0}
+  if(named){tools.push('search_restaurants');c.shown=(await run('get_menu',s.getMenu,{restaurant_id:named.id})).filter(d=>(!c.budget||d.price<c.budget)&&(!want||s.safe({...me,diet:want},d))).slice(0,3)}
   else c.shown=await run('search_restaurants',s.findDishes,a)
-  if(!c.shown.length)return await out(L.none,{dishes:[]})
+  if(!c.shown.length){const any=terms.length&&(await s.findDishes(uidv,{terms,diet:want||undefined,limit:1})).length
+   return await out(terms.length&&!any?NODISH[lang]?.(terms.join(' '),me.city)??L.none:L.none,{dishes:[]})}
   if(/\border\b/.test(t)&&q>=5){await run('add_to_cart',s.addToCart,{dish_id:c.shown[0].id,qty:q});return await pre()}
   return await out(L.found,{dishes:c.shown})
  }catch(e){return await out(e.message,e.code==='INSUFFICIENT_BALANCE'?{popup:e.message}:{})}}
