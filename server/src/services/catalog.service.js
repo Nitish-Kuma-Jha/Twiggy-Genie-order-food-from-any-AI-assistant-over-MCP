@@ -49,8 +49,8 @@ export async function getMenu(id, {restaurant_id, page = 1, veg_only}) {
   if (R.get(restaurant_id)?.city !== u.city) fail('Restaurant not available in your city')
   return dishes.filter(d => d.restaurant_id === restaurant_id && safe(u, d) && (!veg_only || d.veg_type === 'veg')).slice((page - 1) * 30, page * 30).map(d => view(u, d))
 }
-export async function findDishes(id, {terms = [], cuisine, dessert, max_price, max_eta, spice_min = 0, spice_max = 5, limit = 3} = {}) {
-  const u = await getUser(id)
+export async function findDishes(id, {terms = [], cuisine, dessert, max_price, max_eta, spice_min = 0, spice_max = 5, limit = 3, diet} = {}) {
+  const u = {...await getUser(id), ...(diet && {diet})}
   return dishes.filter(d => {
     const r = R.get(d.restaurant_id), n = d.name.toLowerCase()
     return r.city === u.city && safe(u, d) && isOpen(r) && terms.every(t => n.includes(t)) &&
